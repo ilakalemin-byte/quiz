@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Викторина · Рейтинг</title>
+<style>
+  :root { --bg:#0f1117; --card:#1a1e2a; --accent:#6c5ce7; --text:#e8e8f0; --muted:#9aa0b4; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+  .wrap { max-width:640px; margin:0 auto; padding:24px 16px 80px; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 0 20px; }
+  header h1 { font-size:20px; letter-spacing:.5px; }
+  .score { background:var(--card); border-radius:12px; padding:8px 14px; font-size:14px; color:var(--muted); }
+  .score b { color:var(--text); font-size:16px; }
+  .card { background:var(--card); border-radius:16px; padding:24px; margin-top:16px; }
+  .q { font-size:18px; line-height:1.45; margin-bottom:18px; }
+  .answers { display:grid; gap:10px; }
+  button { background:#232838; color:var(--text); border:0; border-radius:10px; padding:12px 16px; font-size:15px; text-align:left; cursor:pointer; transition:.15s; }
+  button:hover:not(:disabled) { background:#2e3547; transform:translateY(-1px); }
+  button:disabled { opacity:.55; cursor:default; }
+  button.correct { background:#2e7d32; }
+  button.wrong { background:#b3261e; }
+  .meta { color:var(--muted); font-size:13px; margin-top:14px; }
+  .bar { height:6px; border-radius:4px; background:#2a2f40; margin-top:14px; overflow:hidden; }
+  .bar > span { display:block; height:100%; background:var(--accent); width:0; transition:width .4s; }
+  .leader { margin-top:22px; }
+  .leader h2 { font-size:16px; margin-bottom:10px; color:var(--muted); }
+  .row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #262b3a; font-size:14px; }
+  .row:last-child { border-bottom:0; }
+  .row .pos { color:var(--muted); width:28px; }
+  .hidden { display:none; }
+  .start button { background:var(--accent); font-size:16px; text-align:center; padding:14px; }
+  .stat { font-size:14px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Викторина</h1>
+    <div class="score">⭐ <b id="scoreView">0</b></div>
+  </header>
+
+  <div id="start" class="card start">
+    <div class="q">Готов проверить знания?</div>
+    <button id="btnStart">Начать игру</button>
+  </div>
+
+  <div id="game" class="card hidden">
+    <div class="q" id="question"></div>
+    <div class="answers" id="answers"></div>
+    <div class="meta" id="meta"></div>
+    <div class="bar"><span id="progress"></span></div>
+  </div>
+
+  <div id="end" class="card hidden">
+    <div class="q" id="endTitle"></div>
+    <div class="stat" id="endStat"></div>
+    <div style="margin-top:16px"><button id="btnAgain">Сыграть ещё</button></div>
+  </div>
+
+  <div class="card leader">
+    <h2>Рейтинг (топ-5)</h2>
+    <div id="leaderList"></div>
+  </div>
+</div>
+
+<script>
+const QUESTIONS = [
+  // География
+  { c: "География", q: "Столица России?", a: ["Санкт-Петербург", "Москва", "Казань", "Новосибирск"], correct: 1 },
+  { c: "География", q: "Какой океан самый большой?", a: ["Атлантический", "Индийский", "Тихий", "Северный Ледовитый"], correct: 2 },
+  { c: "География", q: "Самая длинная река мира?", a: ["Амазонка", "Нил", "Янцзы", "Обь"], correct: 1 },
+  { c: "География", q: "Какая страна самая большая по площади?", a: ["Канада", "Китай", "Россия", "США"], correct: 2 },
+  { c: "География", q: "Какой город называют Северной столицей России?", a: ["Москва", "Екатеринбург", "Санкт-Петербург", "Владивосток"], correct: 2 },
+  { c: "География", q: "В каком море нет воды?", a: ["Мёртвое", "Красное", "Чёрное", "Жёлтое"], correct: 0 },
+  { c: "География", q: "Столица Франции?", a: ["Лондон", "Берлин", "Париж", "Мадрид"], correct: 2 },
+  { c: "География", q: "Какой полуостров самый большой в России?", a: ["Камчатка", "Таймыр", "Кольский", "Ямал"], correct: 1 },
+  // История
+  { c: "История", q: "В каком году началась Великая Отечественная война?", a: ["1939", "1941", "1942", "1940"], correct: 1 },
+  { c: "История", q: "Кто был первым императором России?", a: ["Иван Грозный", "Пётр I", "Николай I", "Александр I"], correct: 1 },
+  { c: "История", q: "Как называлась битва, переломившая ход войны в 1943 году?", a: ["Курская", "Сталинградская", "Бородинская", "Полтавская"], correct: 1 },
+  { c: "История", q: "В каком году распался СССР?", a: ["1985", "1991", "1993", "1989"], correct: 1 },
+  { c: "История", q: "Кто написал «Капитал»?", a: ["Ленин", "Маркс", "Энгельс", "Сталин"], correct: 1 },
+  // Наука
+  { c: "Наука", q: "Какой химический символ у золота?", a: ["Au", "Ag", "Fe", "Hg"], correct: 0 },
+  { c: "Наука", q: "Какой газ преобладает в атмосфере Земли?", a: ["Кислород", "Азот", "Углекислый газ", "Водород"], correct: 1 },
+  { c: "Наука", q: "Сколько планет в Солнечной системе?", a: ["7", "8", "9", "10"], correct: 1 },
+  { c: "Наука", q: "Самая быстрая частица света?", a: ["Нейтрон", "Фотон", "Протон", "Электрон"], correct: 1 },
+  { c: "Наука", q: "Чему равна скорость света (округлённо, км/с)?", a: ["300", "300 000", "3 000 000", "30 000"], correct: 1 },
+  { c: "Наука", q: "Сколько будет 7 × 8?", a: ["54", "56", "64", "49"], correct: 1 },
+  { c: "Наука", q: "Какой металл жидкий при комнатной температуре?", a: ["Свинец", "Ртуть", "Цинк", "Алюминий"], correct: 1 },
+  // IT
+  { c: "IT", q: "Сколько бит в одном байте?", a: ["4", "8", "16", "32"], correct: 1 },
+  { c: "IT", q: "Какой язык из перечисленных — не компилируемый?", a: ["C", "Go", "Python", "Rust"], correct: 2 },
+  { c: "IT", q: "Что означает аббревиатура CPU?", a: ["Память", "Процессор", "Видеокарта", "Сеть"], correct: 1 },
+  { c: "IT", q: "Какой протокол у веб-сайтов — https://?", a: ["FTP", "HTTP", "SMTP", "SSH"], correct: 1 },
+  { c: "IT", q: "Что делает Ctrl+C в терминале?", a: ["Вставляет", "Копирует в буфер", "Прерывает процесс", "Сохраняет"], correct: 2 },
+  { c: "IT", q: "Какая компания создала Windows?", a: ["Apple", "Microsoft", "Google", "Intel"], correct: 1 },
+  // Разное
+  { c: "Разное", q: "Кто написал «Войну и мир»?", a: ["Достоевский", "Толстой", "Чехов", "Гоголь"], correct: 1 },
+  { c: "Разное", q: "Сколько струн у классической гитары?", a: ["4", "5", "6", "7"], correct: 2 },
+  { c: "Разное", q: "Какой напиток — не чай?", a: ["Матча", "Ройбуш", "Каркаде", "Эспрессо"], correct: 3 },
+  { c: "Разное", q: "Какой год сейчас (по григорианскому календарю)?", a: ["2024", "2025", "2026", "2027"], correct: 2 },
+  { c: "Разное", q: "Сколько дней в високосном году?", a: ["365", "366", "364", "367"], correct: 1 }
+];
+
+// Каждый заход — случайные 10 вопросов из пула (без повторов).
+const PICK_COUNT = 10;
+function pickQuestions(){
+  const pool = QUESTIONS.slice().sort(() => Math.random() - 0.5);
+  return pool.slice(0, PICK_COUNT);
+}
+let questions = [];const KEY = "quiz_leaderboard_v1";
+let score = 0, idx = 0, answered = false;
+
+function el(id){ return document.getElementById(id); }
+
+function loadLeader(){
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; }
+  catch(e){ return []; }
+}
+function saveLeader(list){
+  localStorage.setItem(KEY, JSON.stringify(list));
+}
+function renderLeader(){
+  const list = loadLeader().slice(0,5);
+  const box = el("leaderList");
+  if(!list.length){ box.innerHTML = '<div class="row"><span class="pos"></span><span>Пока пусто — сыграй первым</span></div>'; return; }
+  box.innerHTML = list.map((r,i) =>
+    `<div class="row"><span class="pos">#${i+1}</span><span>${r.name}</span><b>${r.score}</b></div>`).join("");
+}
+
+function show(id){ ["start","game","end"].forEach(x => el(x).classList.add("hidden")); el(id).classList.remove("hidden"); }
+
+function startGame(){
+  score = 0; idx = 0; questions = pickQuestions();
+  el("scoreView").textContent = score;
+  show("game"); renderQuestion();
+}
+
+function renderQuestion(){
+  if(idx >= questions.length){ finish(); return; }
+  const c = QUESTIONS[idx];
+  el("question").textContent = (idx+1) + ". [" + c.c + "] " + c.q;
+  el("meta").textContent = `Вопрос ${idx+1} из ${questions.length} · ⭐ ${score}`;
+  el("progress").style.width = (idx / questions.length * 100) + "%";
+  el("answers").innerHTML = c.a.map((t,i) =>
+    `<button data-i="${i}">${t}</button>`).join("");
+  el("answers").querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => answer(parseInt(b.dataset.i), c.correct)));
+  answered = false;
+}
+
+function answer(picked, correct){
+  if(answered) return;
+  answered = true;
+  const btns = el("answers").querySelectorAll("button");
+  btns.forEach(b => b.disabled = true);
+  btns[correct].classList.add("correct");
+  if(picked !== correct){
+    btns[picked].classList.add("wrong");
+  } else {
+    score += 10;
+    el("scoreView").textContent = score;
+  }
+  setTimeout(() => { idx++; renderQuestion(); }, 900);
+}
+
+function finish(){
+  show("end");
+  const pct = Math.round(score / (questions.length*10) * 100);
+  el("endTitle").textContent = score >= 70 ? "Отличный результат!" : score >= 40 ? "Неплохо!" : "Попробуй ещё раз";
+  el("endStat").innerHTML = `⭐ <b>${score}</b> очков · ${pct}% · ${QUESTIONS.length} вопросов`;
+  // сохраняем в рейтинг: имя по имени браузера или «Игрок»
+  const name = (navigator.userAgent.includes("Giga") ? "ГигаИгрок" : "Игрок") + " #" + Math.floor(Math.random()*900+100);
+  const list = loadLeader();
+  list.push({ name, score });
+  list.sort((a,b) => b.score - a.score);
+  saveLeader(list.slice(0,20));
+  renderLeader();
+}
+
+el("btnStart").addEventListener("click", startGame);
+el("btnAgain").addEventListener("click", startGame);
+renderLeader();
+</script>
+</body>
+</html>
